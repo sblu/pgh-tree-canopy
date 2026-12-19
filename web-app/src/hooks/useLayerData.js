@@ -1,45 +1,44 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
+
+// Loaded GeoJSON by cache key, shared by every component for the page's lifetime.
+const cache = new Map()
 
 /**
- * Fetches a GeoJSON boundary layer and caches it by layer ID.
- * Subsequent calls with the same layerId return the cached data immediately.
+ * Fetches a GeoJSON file and caches it under `layerId`.
+ *
+ * The returned data always belongs to the `layerId` asked for: while a new
+ * key is loading, `data` is null (never the previous key's data), and a slow
+ * response for an older key cannot overwrite a newer one.
  *
  * Returns { data, loading, error }
  */
 export function useLayerData(layerId, fileUrl) {
-  const cache = useRef({})
-  const [state, setState] = useState({ data: null, loading: false, error: null })
+  // Outcome of the latest fetch; only used to re-render and to carry errors.
+  const [result, setResult] = useState(null)   // { key, error }
 
   useEffect(() => {
-    if (!fileUrl) {
-      setState({ data: null, loading: false, error: null })
-      return
-    }
-
-    // Return cached data immediately if already loaded
-    if (cache.current[layerId]) {
-      setState({ data: cache.current[layerId], loading: false, error: null })
-      return
-    }
-
-    setState(s => ({ ...s, loading: true, error: null }))
-
+    if (!fileUrl || cache.has(layerId)) return
+    let cancelled = false
     fetch(fileUrl)
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${fileUrl}`)
         return res.json()
       })
       .then(data => {
-        cache.current[layerId] = data
-        setState({ data, loading: false, error: null })
+        cache.set(layerId, data)
+        if (!cancelled) setResult({ key: layerId, error: null })
       })
       .catch(err => {
         console.error('Failed to load layer:', fileUrl, err)
-        setState({ data: null, loading: false, error: err.message })
+        if (!cancelled) setResult({ key: layerId, error: err.message })
       })
+    return () => { cancelled = true }
   }, [layerId, fileUrl])
 
-  return state
+  if (!fileUrl) return { data: null, loading: false, error: null }
+  const data = cache.get(layerId) ?? null
+  const error = !data && result?.key === layerId ? result.error : null
+  return { data, loading: !data && !error, error }
 }
 
 /**

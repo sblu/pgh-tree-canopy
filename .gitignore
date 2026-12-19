@@ -10,11 +10,11 @@ public-gis-data/
 
 # Pipeline output (regenerated from source data)
 data-pipeline/output/
-data-pipeline/output_public/
+data-pipeline/output_2025/
 
 # Data symlinks (created by user, points to pipeline output)
 web-app/public/data
-web-app/public/data-public
+web-app/public/data-2025
 
 # Python cache
 __pycache__/

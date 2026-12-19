@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef, useCallback, useEffect } from 'react'
-import { COLOR_METHODS, CTA_LINKS } from '../config/layers'
+import { getColorMethods, CTA_LINKS } from '../config/layers'
 import { trackEvent } from '../utils/analytics'
 
 function computeCentroid(geometry) {
@@ -31,14 +31,16 @@ export default function LeaderboardPanel({
   inline = false,   // true when rendered inside MobileSheet
   layerData,        // GeoJSON FeatureCollection | null
   activeMethodId,   // string
+  period,           // { id, start, end, label }
   selectedFeatureName, // string | null
   onFeatureSelect,  // (name: string | null) => void
   onHover,          // ({ feature, lngLat }) => void
   onHoverEnd,       // () => void
 }) {
   const [sortAsc, setSortAsc]     = useState(false)
-  const [showAll, setShowAll]     = useState(false)
-  const [loadingAll, setLoadingAll] = useState(false)
+  // "Load all" applies to one ranked list; a new list (layer, metric or sort
+  // change) starts capped again. stage: 'loading' | 'all'
+  const [expanded, setExpanded] = useState(null)   // { list, stage }
 
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const widthRef = useRef(DEFAULT_WIDTH)
@@ -71,21 +73,21 @@ export default function LeaderboardPanel({
     window.addEventListener('mouseup', onMouseUp)
   }, [])
 
-  const method    = COLOR_METHODS.find(m => m.id === activeMethodId)
+  const method    = getColorMethods(period).find(m => m.id === activeMethodId)
   const isCoverage = method?.group === 'coverage'
 
   const MAX_ROWS = 1000
 
   const ranked = useMemo(() => {
     if (!layerData?.features) return []
-    setShowAll(false)
-    setLoadingAll(false)
     return layerData.features
       .map(f => ({ name: f.properties?.name, value: f.properties?.[activeMethodId], feature: f }))
       .filter(r => r.name && r.value != null)
       .sort((a, b) => sortAsc ? a.value - b.value : b.value - a.value)
   }, [layerData, activeMethodId, sortAsc])
 
+  const showAll = expanded?.list === ranked && expanded.stage === 'all'
+  const loadingAll = expanded?.list === ranked && expanded.stage === 'loading'
   const totalCount = ranked.length
   const isCapped = !showAll && totalCount > MAX_ROWS
   const displayedRanked = isCapped ? ranked.slice(0, MAX_ROWS) : ranked
@@ -143,16 +145,16 @@ export default function LeaderboardPanel({
                   {fmtPct(netVal, isCoverage)}
                 </div>
                 <div className="lb-stat-lbl">
-                  {isCoverage ? '2020 Canopy' : 'Net Change'}
+                  {isCoverage ? `${period.end} Canopy` : `Net Change ${period.label}`}
                 </div>
               </div>
               <div className="lb-stat">
                 <div className="lb-stat-val lb-stat-val--neutral">
-                  {p.canopy_2020_acres != null && p.land_area_acres > 0
-                    ? `${(p.canopy_2020_acres / p.land_area_acres * 100).toFixed(1)}%`
+                  {p.canopy_end_acres != null && p.land_area_acres > 0
+                    ? `${(p.canopy_end_acres / p.land_area_acres * 100).toFixed(1)}%`
                     : '—'}
                 </div>
-                <div className="lb-stat-lbl">2020 Coverage</div>
+                <div className="lb-stat-lbl">{period.end} Coverage</div>
               </div>
               <div className="lb-stat">
                 <div className="lb-stat-val lb-stat-val--green">{fmtAcres(p.gain_acres)}</div>
@@ -213,7 +215,10 @@ export default function LeaderboardPanel({
                   <span style={{ color: 'var(--muted)' }}>loading…</span>
                 ) : (
                   <button
-                    onClick={() => { setLoadingAll(true); setTimeout(() => setShowAll(true), 0) }}
+                    onClick={() => {
+                      setExpanded({ list: ranked, stage: 'loading' })
+                      setTimeout(() => setExpanded({ list: ranked, stage: 'all' }), 0)
+                    }}
                     style={{ background: 'none', border: 'none', padding: 0, color: 'var(--primary)', fontSize: '10px', cursor: 'pointer', textDecoration: 'underline' }}
                   >
                     load all

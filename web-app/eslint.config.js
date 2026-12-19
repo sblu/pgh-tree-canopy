@@ -15,7 +15,7 @@ export default defineConfig([
     ],
     languageOptions: {
       ecmaVersion: 2020,
-      globals: globals.browser,
+      globals: { ...globals.browser, __BUILD_TAG__: 'readonly' },   // injected by vite.config.js
       parserOptions: {
         ecmaVersion: 'latest',
         ecmaFeatures: { jsx: true },

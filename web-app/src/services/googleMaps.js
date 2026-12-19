@@ -45,6 +45,9 @@ if (API_KEY) {
       const e = new URLSearchParams()
       const u = () =>
         h ||
+        // Google's loader snippet: the await below is deliberate — it defers
+        // building the URL by a tick so same-tick importLibrary() calls are batched.
+        // eslint-disable-next-line no-async-promise-executor
         (h = new Promise(async (f, n) => {
           rejectBootstrap = n
           await (a = m.createElement('script'))

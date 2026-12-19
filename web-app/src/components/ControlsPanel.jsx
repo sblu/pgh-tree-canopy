@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { BOUNDARY_LAYERS, COLOR_METHODS } from '../config/layers'
+import { BOUNDARY_LAYERS, getColorMethods } from '../config/layers'
+import { PERIODS } from '../config/dataSource'
 import { trackEvent } from '../utils/analytics'
 
 // Short labels for the boundary layer chips
@@ -18,6 +19,8 @@ export default function ControlsPanel({
   onBoundaryLayerChange,
   activeMethodId,
   onMethodChange,
+  period,
+  onPeriodChange,
   showTreeLosses,
   onShowTreeLossesChange,
   showTreeGains,
@@ -51,6 +54,27 @@ export default function ControlsPanel({
 
       {!collapsed && (
         <div className="controls-body">
+          {/* Time period (hidden when the data source has only one) */}
+          {PERIODS.length > 1 && (
+            <>
+              <div className="cp-section">
+                <div className="cp-label">Time Period</div>
+                <div className="cp-chips">
+                  {PERIODS.map(pd => (
+                    <button
+                      key={pd.id}
+                      className={`cp-chip${period.id === pd.id ? ' cp-chip--active' : ''}`}
+                      onClick={() => { onPeriodChange(pd.id); trackEvent('period_change', { period: pd.id }) }}
+                    >
+                      {pd.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="cp-sep" />
+            </>
+          )}
+
           {/* View By */}
           <div className="cp-section">
             <div className="cp-label">View By</div>
@@ -72,7 +96,7 @@ export default function ControlsPanel({
           {/* Color By */}
           <div className="cp-section">
             <div className="cp-label">Color By</div>
-            {COLOR_METHODS.map(m => (
+            {getColorMethods(period).map(m => (
               <label key={m.id} className="cp-radio" onClick={() => { onMethodChange(m.id); trackEvent('color_method_change', { method: m.id }) }}>
                 <div className={`cp-radio-dot${activeMethodId === m.id ? ' cp-radio-dot--active' : ''}`} />
                 <span className={`cp-radio-label${activeMethodId === m.id ? ' cp-radio-label--active' : ''}`}>

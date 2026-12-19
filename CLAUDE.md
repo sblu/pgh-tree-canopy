@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Pittsburgh tree canopy gain/loss visualization (2015–2020) for Squirrel Hill Urban Coalition. Two independent components: a Python data pipeline and a React web app.
+Pittsburgh tree canopy gain/loss visualization (2015, 2020 and 2025 surveys) for Squirrel Hill Urban Coalition. Two independent components: a Python data pipeline and a React web app.
 
 ## Commands
 
@@ -29,51 +29,47 @@ python3 data-pipeline/scripts/06_tag_street_buffer.py
 python3 data-pipeline/scripts/07_full_canopy_change.py     # ~15-30 min
 ```
 
-There is also an **experimental public pipeline** under
-`data-pipeline/public/` that reproduces the analysis from publicly
-downloadable PASDA data (no GDB required). It is **not** used in
-production — it yields a ~4.1% larger 2015 canopy estimate than the
-refined GDB. Treat it as an alternative / reference implementation,
-not the source of truth. See `data-pipeline/public/README.md` for
-details and when you'd use it.
+The **2025-survey pipeline** under `data-pipeline/survey2025/` is what the
+web app shows by default. It derives change for three periods (2015–2020,
+2020–2025, 2015–2025) from the canopy rasters in the 2025 survey geodatabase,
+reusing boundary geometries and the street buffer from the scripts above
+(01 and 04 must have run). See `data-pipeline/survey2025/README.md`.
+
+```bash
+python3 data-pipeline/survey2025/00_export_canopy_raster.py   # ~5 min
+python3 data-pipeline/survey2025/01_zonal_stats.py            # ~15 min
+python3 data-pipeline/survey2025/02_mature_tree_changes.py    # ~75 min
+python3 data-pipeline/survey2025/03_full_canopy_change.py     # ~1-2 h
+# then script 08 once per period with --output-dir (see the README)
+bash data-pipeline/survey2025/link_web_data.sh
+```
 
 ### Dev Setup
 
-`web-app/public/data/` and `web-app/public/data-public/` are not committed to git. They must be created locally with selective symlinks to the pipeline output — only the files the web app actually loads (QGIS-inspection GeoJSON and .gpkg files are excluded to keep `dist/` lean).
+`web-app/public/data/` and `web-app/public/data-2025/` are not committed to git. They must be created locally with selective symlinks to the pipeline output — only the files the web app actually loads (QGIS-inspection GeoJSON and .gpkg files are excluded to keep `dist/` lean).
 
 Run once from repo root after cloning or after re-running the pipeline:
 
 ```bash
-# data/ — main (default) pipeline
-mkdir -p web-app/public/data/canopy_change web-app/public/data/streets
-ln -s ../../../data-pipeline/output/boundary_layers          web-app/public/data/boundary_layers
-ln -s ../../../../data-pipeline/output/canopy_change/canopy_change_all.pmtiles  web-app/public/data/canopy_change/canopy_change_all.pmtiles
-ln -s ../../../../data-pipeline/output/canopy_change/mature_tree_losses.pmtiles web-app/public/data/canopy_change/mature_tree_losses.pmtiles
-ln -s ../../../../data-pipeline/output/canopy_change/mature_tree_gains.pmtiles  web-app/public/data/canopy_change/mature_tree_gains.pmtiles
-ln -s ../../../../data-pipeline/output/streets/street_stats.geojson         web-app/public/data/streets/street_stats.geojson
+# data-2025/<period>/ — 2025-survey pipeline (what the app loads by default)
+bash data-pipeline/survey2025/link_web_data.sh
+
+# data/streets/ — street buffer + centerlines (period-independent, from the
+# 2015–2020 geodatabase pipeline's script 04)
+mkdir -p web-app/public/data/streets
 ln -s ../../../../data-pipeline/output/streets/street_buffer_area.geojson   web-app/public/data/streets/street_buffer_area.geojson
 ln -s ../../../../data-pipeline/output/streets/street_centerlines.geojson   web-app/public/data/streets/street_centerlines.geojson
-
-# data-public/ — experimental public pipeline (?source=public toggle)
-mkdir -p web-app/public/data-public/canopy_change web-app/public/data-public/streets
-ln -s ../../../data-pipeline/output_public/boundary_layers          web-app/public/data-public/boundary_layers
-ln -s ../../../../data-pipeline/output_public/canopy_change/canopy_change_all.pmtiles  web-app/public/data-public/canopy_change/canopy_change_all.pmtiles
-ln -s ../../../../data-pipeline/output_public/canopy_change/mature_tree_losses.pmtiles web-app/public/data-public/canopy_change/mature_tree_losses.pmtiles
-ln -s ../../../../data-pipeline/output_public/canopy_change/mature_tree_gains.pmtiles  web-app/public/data-public/canopy_change/mature_tree_gains.pmtiles
-ln -s ../../../../data-pipeline/output_public/streets/street_stats.geojson         web-app/public/data-public/streets/street_stats.geojson
-ln -s ../../../../data-pipeline/output_public/streets/street_buffer_area.geojson   web-app/public/data-public/streets/street_buffer_area.geojson
-ln -s ../../../../data-pipeline/output_public/streets/street_centerlines.geojson   web-app/public/data-public/streets/street_centerlines.geojson
 ```
 
 ## Architecture
 
-**Data Pipeline (default):** Numbered Python scripts (01–07) in `data-pipeline/scripts/` read ESRI GeoDatabase files via geopandas/pyogrio, compute canopy metrics, and output GeoJSON (for QGIS inspection) + PMTiles (for web via tippecanoe). Scripts must run in order.
+**Data Pipeline (2025 survey, shown by default):** Scripts in `data-pipeline/survey2025/` export the 2015/2020/2025 canopy rasters from the 2025 survey geodatabase into one combined GeoTIFF (bit per year), then compute per-boundary and per-street stats by pixel counting, polygonize mature tree losses/gains, and build the full canopy tiles — once for each of three periods. Writes to `data-pipeline/output_2025/<period>/`. Stats use period-neutral field names (`canopy_start_acres`, `canopy_end_acres`, `net_pct_of_start_canopy`, plus `canopy_2015/2020/2025_acres`). The 2025 canopy was mapped by a different vendor/method than 2015 and 2020, so change to 2025 includes some method disagreement.
 
-**Data Pipeline (public, experimental):** A parallel set of scripts in `data-pipeline/public/` reproduces the same outputs from publicly downloadable PASDA data. Not used in production — kept for reproducibility research. Writes to `data-pipeline/output_public/`.
+**Data Pipeline (2015–2020 geodatabase):** Numbered Python scripts (01–08) in `data-pipeline/scripts/` read ESRI GeoDatabase files via geopandas/pyogrio, compute canopy metrics, and output GeoJSON (for QGIS inspection) + PMTiles (for web via tippecanoe). Scripts must run in order.
 
-**Web App:** React 19 + Vite + MapLibre GL JS + react-map-gl. State lives in `App.jsx` and is passed as props (no state library). Data fetched/cached in `hooks/useLayerData.js`. Layer config centralized in `config/layers.js`. PMTiles loaded via pmtiles protocol for efficient tile streaming. A hidden `?source=public` URL parameter (see `config/dataSource.js`) swaps the data prefix from `data` to `data-public` so the experimental pipeline's output can be previewed side-by-side.
+**Web App:** React 19 + Vite + MapLibre GL JS + react-map-gl. State lives in `App.jsx` and is passed as props (no state library). Data fetched/cached in `hooks/useLayerData.js`. Layer config centralized in `config/layers.js`. PMTiles loaded via pmtiles protocol for efficient tile streaming. The active survey period is App state (`period` in the URL hash); `config/dataSource.js` defines the periods and maps a period to its data folder (`data-2025/<period>/`), and the stats files use period-neutral field names.
 
-**Data flow:** `source-gis-data/*.gdb` → Python scripts → `data-pipeline/output/` → symlinked to `web-app/public/data/` → fetched by MapLibre at runtime. The experimental pipeline uses a parallel path: `public-gis-data/` → `data-pipeline/public/` → `data-pipeline/output_public/` → `web-app/public/data-public/`.
+**Data flow:** `source-gis-data/2025Survey/*.gdb` rasters → `data-pipeline/survey2025/` → `data-pipeline/output_2025/<period>/` → symlinked to `web-app/public/data-2025/<period>/` → fetched by MapLibre at runtime. The 2015–2020 geodatabase pipeline (`source-gis-data/TreeCanopyChange_2015_2020_AlleghenyCounty.gdb` → `data-pipeline/scripts/` → `data-pipeline/output/`) supplies the boundary geometries and street buffer the 2025 pipeline reuses; the web app loads only `streets/street_buffer_area.geojson` and `streets/street_centerlines.geojson` from it (via `web-app/public/data/streets/`).
 
 ## Coordinate Systems
 

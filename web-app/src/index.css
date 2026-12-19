@@ -78,21 +78,6 @@ html, body, #root {
 }
 .map-status.error { color: var(--secondary); border-color: rgba(255,143,6,0.3); }
 
-/* ─── Public source banner ──────────────────────────────────────────────── */
-.public-banner {
-  position: fixed;
-  top: var(--top-bar-h);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 150;
-  background: #2563eb;
-  color: #fff;
-  padding: 3px 14px;
-  border-radius: 0 0 8px 8px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 /* ─── Top bar ────────────────────────────────────────────────────────────── */
 .top-bar {
   position: fixed;
@@ -727,6 +712,15 @@ html, body, #root {
 .info-table .negative { color: var(--secondary) !important; }
 .info-table .highlight { color: var(--primary) !important; font-weight: 600; }
 .info-table .muted { color: var(--inactive); }
+/* Survey years outside the selected period: shown for context, dimmed */
+.info-table .info-row--outside-period td { opacity: 0.55; }
+.info-table td.info-trend-cell { padding: 6px 0 0; text-align: center; }
+.info-trend { width: 100%; max-width: 236px; height: auto; display: block; margin: 0 auto; }
+.info-trend-line { fill: none; stroke: var(--primary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.info-trend-dot { fill: var(--primary); }
+.info-trend-val { fill: var(--text); font-size: 9.5px; font-weight: 600; }
+.info-trend-year { fill: var(--muted); font-size: 9px; }
+.legend-subtitle { font-size: 10px; color: var(--inactive); margin: -4px 0 8px; }
 
 /* ─── InfoPanel: exemplar-loss CTA ─────────────────────────────────────── */
 .info-cta {
@@ -965,7 +959,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 16px;
 }
 .help-modal {
   background: var(--surface-container, #181a17);
@@ -973,8 +967,13 @@ html, body, #root {
   border-radius: 18px;
   width: 100%;
   max-width: 480px;
-  max-height: 92vh;
-  overflow-y: auto;
+  /* Never taller than the visible viewport (dvh excludes mobile browser bars).
+     The header stays put and only the body scrolls, so ✕ is always reachable. */
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-shadow: 0 24px 60px rgba(0,0,0,0.5);
 }
 .help-header {
@@ -982,8 +981,7 @@ html, body, #root {
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px 0;
-  position: sticky;
-  top: 0;
+  flex: 0 0 auto;
   background: var(--surface-container, #181a17);
   border-radius: 18px 18px 0 0;
   padding-bottom: 14px;
@@ -1008,7 +1006,7 @@ html, body, #root {
   transition: color 0.15s;
 }
 .help-close:hover { color: var(--text); }
-.help-body { padding: 14px 20px 18px; }
+.help-body { padding: 14px 20px 18px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .help-intro {
   font-size: 13px;
   color: var(--muted);

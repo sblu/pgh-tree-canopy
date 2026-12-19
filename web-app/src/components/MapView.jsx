@@ -11,10 +11,14 @@ import { trackEvent } from '../utils/analytics'
 import {
   CHOROPLETH_COLORS,
   TREE_LOSS_COLORS,
+  periodFile,
+  STREET_CENTERLINES_PATH,
   TREE_LOSSES_PMTILES_PATH,
   TREE_LOSSES_SOURCE_LAYER,
   TREE_LOSSES_MIN_ZOOM,
   TREE_GAIN_COLORS,
+  DEFAULT_VIEW,
+  treeChangeColorExpr,
   TREE_GAINS_PMTILES_PATH,
   TREE_GAINS_SOURCE_LAYER,
   STREET_BUFFER_COLOR,
@@ -24,7 +28,6 @@ import {
   CANOPY_CHANGE_COLORS,
 } from '../config/layers'
 import { buildColorExpression } from '../hooks/useLayerData'
-import { DATA_PREFIX } from '../config/dataSource'
 import InfoPanel from './InfoPanel'
 
 // Register the pmtiles:// protocol with MapLibre once at module load.
@@ -48,7 +51,7 @@ function computeCentroid(geometry) {
 // Light CartoDB Positron basemap — free, no API key required
 const BASE_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
-const DEFAULT_CENTER = { longitude: -79.9959, latitude: 40.4406, zoom: 11 }
+const DEFAULT_CENTER = { longitude: DEFAULT_VIEW.lng, latitude: DEFAULT_VIEW.lat, zoom: DEFAULT_VIEW.zoom }
 
 const TREE_LAYER_IDS = ['tree-losses-grove', 'tree-losses-tree', 'tree-gains-grove', 'tree-gains-tree']
 
@@ -62,6 +65,7 @@ export default function MapView({
   layerData,
   activeLayerConfig,
   activeMethodId,
+  period,
   colorBreaks,
   choroplethColors,
   showTreeLosses,
@@ -83,13 +87,13 @@ export default function MapView({
   onFlyToComplete,
   onZoom,
   onMapMove,
-  onStreetViewClose,
   onActiveTreeChange,
   onShare,
   isMobile,
   sheetState,
   initialCenter,
   initialZoom,
+  skipInitialFit,
   pendingTree,
   onPendingTreeHandled,
 }) {
@@ -101,7 +105,11 @@ export default function MapView({
   // Flag: true when the boundary popup was just set by a direct map click so the
   // selectedFeatureName effect below doesn't immediately override it with a centroid.
   const boundaryFromClickRef = useRef(false)
-  const { loading: svLoading, panoData: svPanoData, disabled: svDisabled, disableReason: svDisableReason } = useStreetView(clickedTree, streetCenterlines)
+  const { loading: svLoading, panoData: svPanoData, disabled: svDisabled, disableReason: svDisableReason } = useStreetView(
+    clickedTree, streetCenterlines,
+    // "Before" imagery predates the survey interval this polygon changed in
+    Number(clickedTree?.feature?.properties?.change_start) || period.start,
+  )
 
   // Build pmtiles:// URLs relative to the page's base URL.
   // This works regardless of what subdirectory the app is deployed to.
@@ -112,11 +120,16 @@ export default function MapView({
   }, [])
 
   const treeLossesUrl = useMemo(
-    () => `pmtiles://${appBaseUrl}/${TREE_LOSSES_PMTILES_PATH}`, [appBaseUrl])
+    () => `pmtiles://${appBaseUrl}/${periodFile(TREE_LOSSES_PMTILES_PATH, period.id)}`, [appBaseUrl, period.id])
   const treeGainsUrl = useMemo(
-    () => `pmtiles://${appBaseUrl}/${TREE_GAINS_PMTILES_PATH}`, [appBaseUrl])
+    () => `pmtiles://${appBaseUrl}/${periodFile(TREE_GAINS_PMTILES_PATH, period.id)}`, [appBaseUrl, period.id])
   const canopyChangeUrl = useMemo(
-    () => `pmtiles://${appBaseUrl}/${CANOPY_CHANGE_PMTILES_PATH}`, [appBaseUrl])
+    () => `pmtiles://${appBaseUrl}/${periodFile(CANOPY_CHANGE_PMTILES_PATH, period.id)}`, [appBaseUrl, period.id])
+
+  const treeLossColor = useMemo(() => treeChangeColorExpr(TREE_LOSS_COLORS, period), [period])
+  const canopyLossColor = useMemo(() => treeChangeColorExpr(CANOPY_CHANGE_COLORS.loss, period), [period])
+  const canopyGainColor = useMemo(() => treeChangeColorExpr(CANOPY_CHANGE_COLORS.gain, period), [period])
+  const treeGainColor = useMemo(() => treeChangeColorExpr(TREE_GAIN_COLORS, period), [period])
 
   const isLineLayer = activeLayerConfig?.geometryType === 'line'
   const hoveredName = hoveredFeature?.feature?.properties?.name ?? ''
@@ -154,9 +167,18 @@ export default function MapView({
     return () => map.off('sourcedata', reorder)
   }, [layerData, showTreeLosses, showTreeGains])
 
-  // Fly to / fit selected feature when search result is chosen
+  // Fly to / fit the selected feature when the selection (or the mobile sheet
+  // covering it) changes — not when only its stats were reloaded, e.g. after a
+  // survey-period switch, which would yank the viewport back to the zone.
+  // A shared link already carries the viewport to show, so its selection is
+  // treated as fitted and the map stays where the link put it.
+  const fittedRef = useRef(skipInitialFit ? 'initial' : null)
   useEffect(() => {
-    if (!selectedFeatureName || !layerData || !mapRef.current) return
+    if (!selectedFeatureName) { fittedRef.current = null; return }
+    if (!layerData || !mapRef.current) return
+    const fitKey = `${activeLayerConfig?.id}|${selectedFeatureName}|${isMobile}|${sheetState}`
+    if (fittedRef.current === fitKey) return
+    if (fittedRef.current === 'initial') { fittedRef.current = fitKey; return }
     const feature = layerData.features.find(
       f => f.properties?.name === selectedFeatureName
     )
@@ -168,6 +190,7 @@ export default function MapView({
       if (typeof coords[0] === 'number') bounds.extend(coords)
       else coords.forEach(addCoords)
     }
+    fittedRef.current = fitKey
     addCoords(feature.geometry.coordinates)
     // On mobile, add extra bottom padding so the feature isn't hidden behind the sheet
     const bottomPad = isMobile && sheetState !== 'peek'
@@ -178,7 +201,7 @@ export default function MapView({
       maxZoom: 15,
       duration: 800,
     })
-  }, [selectedFeatureName, layerData, isMobile, sheetState])
+  }, [selectedFeatureName, layerData, activeLayerConfig, isMobile, sheetState])
 
   // Show info popup when a feature is selected via search (not via map click).
   // Map clicks set clickedBoundary directly and raise the boundaryFromClickRef flag
@@ -191,8 +214,15 @@ export default function MapView({
     }
     const feature = layerData.features?.find(f => f.properties?.name === selectedFeatureName)
     if (!feature) return
-    const lngLat = computeCentroid(feature.geometry)
-    setClickedBoundary({ feature, lngLat })
+    // If the popup is already open on this zone (e.g. the survey period just
+    // changed and fresh stats arrived), keep it where it is; otherwise place it
+    // at the zone's centroid.
+    setClickedBoundary(prev => ({ // eslint-disable-line react-hooks/set-state-in-effect
+      feature,
+      lngLat: prev?.feature?.properties?.name === selectedFeatureName
+        ? prev.lngLat
+        : computeCentroid(feature.geometry),
+    }))
   }, [selectedFeatureName, layerData])
 
   // Fly to user's location when requested
@@ -212,7 +242,15 @@ export default function MapView({
   const [hoveredTree, setHoveredTree] = useState(null)
 
   // Clear boundary popup when active layer changes
-  useEffect(() => { setClickedBoundary(null) }, [activeLayerConfig])
+  useEffect(() => { setClickedBoundary(null) }, [activeLayerConfig]) // eslint-disable-line react-hooks/set-state-in-effect
+
+  // Tree polygons differ per survey period — drop any open tree popup,
+  // Street View and highlight when the period changes.
+  useEffect(() => {
+    setClickedTree(null) // eslint-disable-line react-hooks/set-state-in-effect
+    setHoveredTree(null)
+    setLastDismissedTree(null)
+  }, [period.id])
 
   // Notify App of active tree (for URL hash sharing)
   useEffect(() => {
@@ -348,7 +386,7 @@ export default function MapView({
         <Source
           id="street-buffer"
           type="geojson"
-          data={`${DATA_PREFIX}/streets/street_centerlines.geojson`}
+          data={STREET_CENTERLINES_PATH}
         >
           <Layer
             id="street-buffer-fill"
@@ -392,7 +430,7 @@ export default function MapView({
               layout: { visibility: showCanopyChange ? 'visible' : 'none' },
               filter: ['==', ['get', 'change_class'], 'gain'],
               paint: {
-                'fill-color': CANOPY_CHANGE_COLORS.gain,
+                'fill-color': canopyGainColor,
                 'fill-opacity': 0.7,
               },
             }}
@@ -406,7 +444,7 @@ export default function MapView({
               layout: { visibility: showCanopyChange ? 'visible' : 'none' },
               filter: ['==', ['get', 'change_class'], 'loss'],
               paint: {
-                'fill-color': CANOPY_CHANGE_COLORS.loss,
+                'fill-color': canopyLossColor,
                 'fill-opacity': 0.7,
               },
             }}
@@ -546,7 +584,7 @@ export default function MapView({
                 ? ['all', ['==', ['get', 'size_category'], 'grove'], ['==', ['get', 'in_street_buffer'], 1]]
                 : ['==', ['get', 'size_category'], 'grove'],
               paint: {
-                'fill-color': TREE_LOSS_COLORS.grove,
+                'fill-color': treeLossColor,
                 'fill-opacity': 0.8,
               },
             }}
@@ -562,8 +600,8 @@ export default function MapView({
                 ? ['all', ['==', ['get', 'size_category'], 'tree'], ['==', ['get', 'in_street_buffer'], 1]]
                 : ['==', ['get', 'size_category'], 'tree'],
               paint: {
-                'fill-color': TREE_LOSS_COLORS.tree,
-                'fill-opacity': 0.7,
+                'fill-color': treeLossColor,
+                'fill-opacity': 0.8,
               },
             }}
           />
@@ -601,7 +639,7 @@ export default function MapView({
                 ? ['all', ['==', ['get', 'size_category'], 'grove'], ['==', ['get', 'in_street_buffer'], 1]]
                 : ['==', ['get', 'size_category'], 'grove'],
               paint: {
-                'fill-color': TREE_GAIN_COLORS.grove,
+                'fill-color': treeGainColor,
                 'fill-opacity': 0.8,
               },
             }}
@@ -617,8 +655,8 @@ export default function MapView({
                 ? ['all', ['==', ['get', 'size_category'], 'tree'], ['==', ['get', 'in_street_buffer'], 1]]
                 : ['==', ['get', 'size_category'], 'tree'],
               paint: {
-                'fill-color': TREE_GAIN_COLORS.tree,
-                'fill-opacity': 0.7,
+                'fill-color': treeGainColor,
+                'fill-opacity': 0.8,
               },
             }}
           />
@@ -695,7 +733,8 @@ export default function MapView({
       })()}
 
       {/* ── Click popup (boundary zones) — persistent until dismissed ────── */}
-      {clickedBoundary && !clickedTree && (
+      {/* Hidden while a new period's stats load, so old numbers never show under new labels */}
+      {clickedBoundary && !clickedTree && layerData && (
         <Popup
           longitude={clickedBoundary.lngLat.lng}
           latitude={clickedBoundary.lngLat.lat}
@@ -709,6 +748,7 @@ export default function MapView({
           <InfoPanel
             feature={clickedBoundary.feature}
             method={activeMethodId}
+            period={period}
             rank={selectedFeatureRank}
             onExemplarClick={(exemplar) => {
               const synthetic = {
@@ -800,7 +840,6 @@ export default function MapView({
           onClose={() => {
             setLastDismissedTree(clickedTree)
             setClickedTree(null)
-            if (onStreetViewClose) onStreetViewClose()
           }}
           onShare={onShare ? async () => {
             const p = clickedTree.feature.properties

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
-import { BOUNDARY_LAYERS, COLOR_METHODS } from '../config/layers'
+import { BOUNDARY_LAYERS, getColorMethods } from '../config/layers'
 import { trackEvent } from '../utils/analytics'
 import { geocodeAddress } from '../services/geocode'
 import ControlsPanel from './ControlsPanel'
@@ -13,6 +13,8 @@ export default function MobileSheet({
   selectedFeatureName,
   layerData,
   activeMethodId,
+  period,
+  onPeriodChange,
   isCoverage,
   colorBreaks,
   // Search
@@ -156,7 +158,7 @@ export default function MobileSheet({
     return featureNames.filter(n => n.toLowerCase().includes(q))
   }, [featureNames, query])
 
-  const method    = COLOR_METHODS.find(m => m.id === activeMethodId)
+  const method    = getColorMethods(period).find(m => m.id === activeMethodId)
   const selFeature = layerData?.features?.find(f => f.properties?.name === selectedFeatureName)
   const selVal    = selFeature?.properties?.[activeMethodId]
   const selIsLoss = selVal != null && !isCoverage && selVal < 0
@@ -312,6 +314,8 @@ export default function MobileSheet({
             onBoundaryLayerChange={onBoundaryLayerChange}
             activeMethodId={activeMethodId}
             onMethodChange={onMethodChange}
+            period={period}
+            onPeriodChange={onPeriodChange}
             showTreeLosses={showTreeLosses}
             onShowTreeLossesChange={onShowTreeLossesChange}
             showTreeGains={showTreeGains}
@@ -333,6 +337,7 @@ export default function MobileSheet({
             inline
             layerData={layerData}
             activeMethodId={activeMethodId}
+            period={period}
             selectedFeatureName={selectedFeatureName}
             onFeatureSelect={onFeatureSelect}
             onHover={onHover}
@@ -345,6 +350,7 @@ export default function MobileSheet({
               inline
               colorBreaks={colorBreaks}
               activeMethodId={activeMethodId}
+              period={period}
               isCoverage={isCoverage}
             />
           </div>

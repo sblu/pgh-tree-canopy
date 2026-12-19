@@ -13,7 +13,9 @@ const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-const HISTORICAL_CUTOFF = '2015-03'
+// Street View panoramas dated on or before March of the period's first survey
+// year count as "before"; anything later counts as "after".
+const historicalCutoff = startYear => `${startYear}-03`
 
 /** Months when trees have leaves — prefer these for before/after imagery */
 const LEAF_ON_MONTHS = new Set(['03', '04', '05', '06', '07', '08', '09'])
@@ -82,7 +84,7 @@ function isPermanentError(err) {
 
 // ── Hook ────────────────────────────────────────────────────────────────
 
-export default function useStreetView(clickedTree, streetCenterlines) {
+export default function useStreetView(clickedTree, streetCenterlines, startYear = 2015) {
   const [loading, setLoading] = useState(false)
   const [panoData, setPanoData] = useState(null)
   const [disabled, setDisabled] = useState(!API_KEY)
@@ -162,13 +164,14 @@ export default function useStreetView(clickedTree, streetCenterlines) {
 
         // Current (after loss): prefer leaf-on among post-cutoff panos,
         // fall back to most recent post-cutoff. Null if no post-cutoff panos exist.
-        const postCutoff = timeEntries.filter(e => e.date > HISTORICAL_CUTOFF)
+        const cutoff = historicalCutoff(startYear)
+        const postCutoff = timeEntries.filter(e => e.date > cutoff)
         const currentLeafOn = postCutoff.find(e => isLeafOn(e.date))
         const currentEntry = currentLeafOn || postCutoff[0] || null
 
         // Historical (before loss): prefer leaf-on among pre-cutoff panos,
         // fall back to any pano from that period. Null if none exist.
-        const historicalCandidates = timeEntries.filter(e => e.date <= HISTORICAL_CUTOFF)
+        const historicalCandidates = timeEntries.filter(e => e.date <= cutoff)
         const historicalLeafOn = historicalCandidates.find(e => isLeafOn(e.date))
         const historicalEntry = historicalLeafOn || historicalCandidates[0] || null
 
@@ -240,7 +243,7 @@ export default function useStreetView(clickedTree, streetCenterlines) {
         }
       }
     })()
-  }, [clickedTree, streetCenterlines])
+  }, [clickedTree, streetCenterlines, startYear])
 
   return { loading, panoData, disabled, disableReason }
 }

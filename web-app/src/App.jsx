@@ -1,6 +1,9 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import { BOUNDARY_LAYERS, COLOR_METHODS, CHOROPLETH_COLORS, COVERAGE_COLORS } from './config/layers'
-import { DATA_PREFIX, SOURCE_LABEL, IS_PUBLIC_SOURCE } from './config/dataSource'
+import {
+  BOUNDARY_LAYERS, CHOROPLETH_COLORS, COVERAGE_COLORS, DEFAULT_METHOD_ID, DEFAULT_VIEW, STREET_CENTERLINES_PATH,
+  getColorMethods, normalizeMethodId, normalizeStats, periodFile,
+} from './config/layers'
+import { DEFAULT_PERIOD_ID, getPeriod } from './config/dataSource'
 import { useLayerData, computeQuantileBreaks } from './hooks/useLayerData'
 import { useUrlHash } from './hooks/useUrlHash'
 import TopBar          from './components/TopBar'
@@ -18,7 +21,8 @@ export default function App() {
   const { initialState: hashState, writeHash, getShareUrl } = useUrlHash()
 
   const [activeBoundaryLayerId, setActiveBoundaryLayerId] = useState(hashState?.layer ?? 'neighborhoods')
-  const [activeMethodId, setActiveMethodId]               = useState(hashState?.method ?? 'net_pct_of_2015_canopy')
+  const [activeMethodId, setActiveMethodId]               = useState(normalizeMethodId(hashState?.method ?? DEFAULT_METHOD_ID))
+  const [activePeriodId, setActivePeriodId]               = useState(getPeriod(hashState?.period ?? DEFAULT_PERIOD_ID).id)
   const [showTreeLosses, setShowTreeLosses]               = useState(hashState?.losses ?? true)
   const [showTreeGains, setShowTreeGains]                 = useState(hashState?.gains ?? false)
   const [showStreetBuffer, setShowStreetBuffer]           = useState(hashState?.buffer ?? true)
@@ -36,14 +40,14 @@ export default function App() {
 
   // Map viewport — tracked for URL hash sharing
   const [mapCenter, setMapCenter] = useState({
-    lat: hashState?.lat ?? 40.4406,
-    lng: hashState?.lng ?? -79.9959,
+    lat: hashState?.lat ?? DEFAULT_VIEW.lat,
+    lng: hashState?.lng ?? DEFAULT_VIEW.lng,
   })
 
   // Tree to open on load (from URL hash)
   const [pendingTree, setPendingTree] = useState(hashState?.tree ?? null)
 
-  const [currentZoom, setCurrentZoom]             = useState(hashState?.z ?? 11)
+  const [currentZoom, setCurrentZoom]             = useState(hashState?.z ?? DEFAULT_VIEW.zoom)
 
   const [sheetState, setSheetState] = useState('peek') // peek | expanded | full
   const [isMobile, setIsMobile] = useState(
@@ -54,42 +58,31 @@ export default function App() {
   // Active tree for URL sharing (set by MapView when street view is open)
   const [activeTreeForShare, setActiveTreeForShare] = useState(null)
 
+  // Everything a shareable link encodes
+  const shareState = useMemo(() => ({
+    lat: mapCenter.lat, lng: mapCenter.lng, z: currentZoom,
+    layer: activeBoundaryLayerId, method: activeMethodId, period: activePeriodId,
+    losses: showTreeLosses, gains: showTreeGains,
+    buffer: showStreetBuffer, canopy: showCanopyChange,
+    selected: selectedFeatureName, tree: activeTreeForShare,
+  }), [mapCenter, currentZoom, activeBoundaryLayerId, activeMethodId, activePeriodId,
+       showTreeLosses, showTreeGains, showStreetBuffer, showCanopyChange,
+       selectedFeatureName, activeTreeForShare])
+
   // Sync state → URL hash (debounced)
-  useEffect(() => {
-    writeHash({
-      lat: mapCenter.lat, lng: mapCenter.lng, z: currentZoom,
-      layer: activeBoundaryLayerId, method: activeMethodId,
-      losses: showTreeLosses, gains: showTreeGains,
-      buffer: showStreetBuffer, canopy: showCanopyChange,
-      selected: selectedFeatureName, tree: activeTreeForShare,
-    })
-  }, [mapCenter, currentZoom, activeBoundaryLayerId, activeMethodId,
-      showTreeLosses, showTreeGains, showStreetBuffer, showCanopyChange,
-      selectedFeatureName, activeTreeForShare, writeHash])
+  useEffect(() => { writeHash(shareState) }, [shareState, writeHash])
 
   // Handle map viewport changes
   const handleMapMove = useCallback((center) => {
     setMapCenter(center)
   }, [])
 
-  // Build current share state
-  const buildShareState = useCallback((treeOverride) => ({
-    lat: mapCenter.lat, lng: mapCenter.lng, z: currentZoom,
-    layer: activeBoundaryLayerId, method: activeMethodId,
-    losses: showTreeLosses, gains: showTreeGains,
-    buffer: showStreetBuffer, canopy: showCanopyChange,
-    selected: selectedFeatureName,
-    tree: treeOverride ?? activeTreeForShare,
-  }), [mapCenter, currentZoom, activeBoundaryLayerId, activeMethodId,
-       showTreeLosses, showTreeGains, showStreetBuffer, showCanopyChange,
-       selectedFeatureName, activeTreeForShare])
-
   // Share: copy current URL to clipboard. The async Clipboard API is only
   // available in secure contexts (HTTPS + localhost), so when the dev server
   // is reached over the LAN IP we fall back to the legacy textarea +
   // execCommand approach.
   const handleShare = useCallback(async (treeOverride) => {
-    const url = getShareUrl(buildShareState(treeOverride))
+    const url = getShareUrl({ ...shareState, tree: treeOverride ?? shareState.tree })
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(url)
@@ -112,7 +105,7 @@ export default function App() {
     } catch {
       return false
     }
-  }, [buildShareState, getShareUrl])
+  }, [shareState, getShareUrl])
 
   // Start/stop watching geolocation when toggle changes
   useEffect(() => {
@@ -132,7 +125,6 @@ export default function App() {
     }
     // Clear any previous error when user tries again
     setLocationError(null)
-    console.log('[Location] Starting watchPosition, isSecureContext:', window.isSecureContext)
     watchIdRef.current = navigator.geolocation.watchPosition(
       pos => {
         const loc = { longitude: pos.coords.longitude, latitude: pos.coords.latitude }
@@ -169,6 +161,12 @@ export default function App() {
     return () => mq.removeEventListener('change', handler)
   }, [])
 
+  // Stable identities: MapView effects depend on these, and a new function on
+  // every render would restart its shared-link "open this tree" timer.
+  const handleAddressMarkerDismiss = useCallback(() => setAddressMarker(null), [])
+  const handleFlyToComplete = useCallback(() => setFlyToLocation(null), [])
+  const handlePendingTreeHandled = useCallback(() => setPendingTree(null), [])
+
   const handleZoom = useCallback(zoom => {
     setCurrentZoom(zoom)
   }, [])
@@ -177,14 +175,15 @@ export default function App() {
     setSelectedFeatureName(null)
     setHoveredFeature(null)
     setActiveBoundaryLayerId('neighborhoods')
-    setActiveMethodId('net_pct_of_2015_canopy')
+    setActiveMethodId(DEFAULT_METHOD_ID)
+    setActivePeriodId(DEFAULT_PERIOD_ID)
     setShowTreeLosses(true)
     setShowTreeGains(false)
     setShowStreetBuffer(true)
     setShowCanopyChange(false)
     setShowLocation(false)
     setAddressMarker(null)
-    setFlyToLocation({ longitude: -79.9959, latitude: 40.4406, zoom: 11, bearing: 0, pitch: 0 })
+    setFlyToLocation({ longitude: DEFAULT_VIEW.lng, latitude: DEFAULT_VIEW.lat, zoom: DEFAULT_VIEW.zoom, bearing: 0, pitch: 0 })
   }, [])
 
   // Address search lands on a street-level zoom and drops a pin
@@ -195,11 +194,12 @@ export default function App() {
   }, [])
 
   const activeLayerConfig = BOUNDARY_LAYERS.find(l => l.id === activeBoundaryLayerId)
+  const activePeriod = getPeriod(activePeriodId)
 
-  // Fetch boundary GeoJSON (cached after first load)
+  // Fetch boundary GeoJSON for the active period (cached after first load)
   const { data: layerData, loading, error } = useLayerData(
-    activeBoundaryLayerId,
-    activeLayerConfig?.file
+    `${activePeriodId}/${activeBoundaryLayerId}`,
+    periodFile(activeLayerConfig?.file, activePeriodId)
   )
 
   // Street centerlines (JS data for Street View offset calculation).
@@ -212,29 +212,24 @@ export default function App() {
     && (showTreeLosses || showTreeGains || showStreetBuffer)
   const { data: centerlinesFile, loading: centerlinesLoading } = useLayerData(
     'street_centerlines',
-    needsCenterlinesData ? `${DATA_PREFIX}/streets/street_centerlines.geojson` : null
+    needsCenterlinesData ? STREET_CENTERLINES_PATH : null
   )
   const streetCenterlines = activeBoundaryLayerId === 'streets' ? layerData : centerlinesFile
 
-  // Enrich features with canopy_2020_pct (derived from existing fields)
+  // Add the derived canopy_end_pct to every feature.
   const enrichedLayerData = useMemo(() => {
     if (!layerData?.features) return layerData
     return {
       ...layerData,
-      features: layerData.features.map(f => {
-        const p = f.properties
-        if (p.canopy_2020_pct != null) return f // already computed
-        const area = p.land_area_acres
-        const canopy = p.canopy_2020_acres
-        const pct = area > 0 && canopy != null
-          ? parseFloat((canopy / area * 100).toFixed(2))
-          : null
-        return { ...f, properties: { ...p, canopy_2020_pct: pct } }
-      }),
+      features: layerData.features.map(f => ({
+        ...f,
+        properties: normalizeStats(f.properties),
+      })),
     }
   }, [layerData])
 
-  const activeMethod = COLOR_METHODS.find(m => m.id === activeMethodId)
+  const colorMethods = useMemo(() => getColorMethods(activePeriod), [activePeriod])
+  const activeMethod = colorMethods.find(m => m.id === activeMethodId)
   const isCoverage = activeMethod?.group === 'coverage'
   const activeColors = isCoverage ? COVERAGE_COLORS : CHOROPLETH_COLORS
 
@@ -264,6 +259,14 @@ export default function App() {
     setHoveredFeature(null)
   }
 
+  // Switching period keeps the selected zone (same boundaries in every
+  // period) but drops the hover popup, whose numbers belong to the old period.
+  function handlePeriodChange(id) {
+    setActivePeriodId(id)
+    setHoveredFeature(null)
+    setPendingTree(null)
+  }
+
   function handleFeatureSelect(name) {
     setSelectedFeatureName(name)
   }
@@ -288,9 +291,6 @@ export default function App() {
     <div className="app-root">
       {(loading || (showStreetBuffer && centerlinesLoading)) && <div className="map-status">Loading layer data…</div>}
       {error   && <div className="map-status error">Error: {error}</div>}
-      {IS_PUBLIC_SOURCE && (
-        <div className="public-banner">{SOURCE_LABEL} Data</div>
-      )}
 
       {/* Map — always fills full viewport */}
       <div className="map-container">
@@ -298,6 +298,7 @@ export default function App() {
           layerData={enrichedLayerData}
           activeLayerConfig={activeLayerConfig}
           activeMethodId={activeMethodId}
+          period={activePeriod}
           colorBreaks={colorBreaks}
           choroplethColors={activeColors}
           showTreeLosses={showTreeLosses}
@@ -313,9 +314,9 @@ export default function App() {
           onFeatureClick={handleFeatureSelect}
           userLocation={userLocation}
           addressMarker={addressMarker}
-          onAddressMarkerDismiss={() => setAddressMarker(null)}
+          onAddressMarkerDismiss={handleAddressMarkerDismiss}
           flyToLocation={flyToLocation}
-          onFlyToComplete={() => setFlyToLocation(null)}
+          onFlyToComplete={handleFlyToComplete}
           onZoom={handleZoom}
           onMapMove={handleMapMove}
           onActiveTreeChange={setActiveTreeForShare}
@@ -323,9 +324,10 @@ export default function App() {
           isMobile={isMobile}
           sheetState={sheetState}
           initialCenter={mapCenter}
-          initialZoom={hashState?.z ?? 11}
+          initialZoom={hashState?.z ?? DEFAULT_VIEW.zoom}
+          skipInitialFit={hashState?.selected != null && hashState?.lat != null}
           pendingTree={pendingTree}
-          onPendingTreeHandled={() => setPendingTree(null)}
+          onPendingTreeHandled={handlePendingTreeHandled}
         />
       </div>
 
@@ -379,6 +381,7 @@ export default function App() {
             isOpen={leaderboardOpen}
             layerData={enrichedLayerData}
             activeMethodId={activeMethodId}
+            period={activePeriod}
             selectedFeatureName={selectedFeatureName}
             onFeatureSelect={handleFeatureSelect}
             onHover={handleHover}
@@ -390,6 +393,8 @@ export default function App() {
             onBoundaryLayerChange={handleBoundaryLayerChange}
             activeMethodId={activeMethodId}
             onMethodChange={setActiveMethodId}
+            period={activePeriod}
+            onPeriodChange={handlePeriodChange}
             showTreeLosses={showTreeLosses}
             onShowTreeLossesChange={setShowTreeLosses}
             showTreeGains={showTreeGains}
@@ -407,6 +412,7 @@ export default function App() {
           <LegendPanel
             colorBreaks={colorBreaks}
             activeMethodId={activeMethodId}
+            period={activePeriod}
             isCoverage={isCoverage}
           />
         </>
@@ -420,6 +426,8 @@ export default function App() {
             onBoundaryLayerChange={handleBoundaryLayerChange}
             activeMethodId={activeMethodId}
             onMethodChange={setActiveMethodId}
+            period={activePeriod}
+            onPeriodChange={handlePeriodChange}
             showTreeLosses={showTreeLosses}
             onShowTreeLossesChange={setShowTreeLosses}
             showTreeGains={showTreeGains}
@@ -431,6 +439,8 @@ export default function App() {
             selectedFeatureName={selectedFeatureName}
             layerData={enrichedLayerData}
             activeMethodId={activeMethodId}
+            period={activePeriod}
+            onPeriodChange={handlePeriodChange}
             isCoverage={isCoverage}
             colorBreaks={colorBreaks}
             activeLayer={activeLayerConfig}

@@ -9,12 +9,12 @@ produced by the UVM Spatial Analysis Lab for Tree Pittsburgh / WPC —
 the authoritative, most carefully analyzed version of the 2015→2020
 canopy change data.
 
-> **Alternative pipeline:** [`public/`](public/) contains an
-> experimental parallel pipeline that reproduces the analysis from
-> publicly downloadable PASDA data. It is **not** used in production
-> (it yields a ~4.1% larger 2015 canopy estimate than the refined GDB).
-> See [`public/README.md`](public/README.md) for when you'd use it and
-> how to preview its output in the web app via `?source=public`.
+> **2025 survey:** the web app's default data now comes from the multi-period
+> pipeline in [`survey2025/`](survey2025/README.md), which derives 2015–2020,
+> 2020–2025 and 2015–2025 change from the 2025 survey's canopy rasters. The
+> scripts documented below remain the source of boundary geometries, land
+> areas and the street buffer (scripts 01 and 04). Their own 2015–2020
+> statistics and tiles are no longer shown in the web app.
 
 ## Setup
 
@@ -349,10 +349,6 @@ Workflow when you discover a poor exemplar in production:
 3. Add it to `blocklist:` (or use `pin:` if you already know the better
    exemplar's coordinates).
 4. Re-run script 08 (1–3 min). Redeploy.
-
-The same `exemplar_overrides.yaml` file is read by both this default
-pipeline and the experimental public pipeline so overrides apply
-uniformly across both data sources.
 
 ---
 

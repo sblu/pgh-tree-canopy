@@ -1,7 +1,6 @@
 # exemplar_overrides.yaml
 #
 # Read by data-pipeline/scripts/08_compute_boundary_exemplar_losses.py
-# (and its public-pipeline mirror).
 #
 # Two override mechanisms are supported. Both sections are optional;
 # remove or leave commented-out sections you don't need.
@@ -24,9 +23,6 @@
 # use the Share button — the resulting URL hash includes
 # `tree=<lat>,<lng>,loss`. Or open the GeoJSON in QGIS and click the
 # polygon to read its centroid.
-#
-# Both pipelines (default GDB-based and the experimental public
-# pipeline) read this same file, so overrides apply uniformly.
 
 # ─── pinned exemplars ──────────────────────────────────────────────
 # Keys are <boundary_layer_id> → <boundary_name>.

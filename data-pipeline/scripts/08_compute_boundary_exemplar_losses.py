@@ -25,17 +25,29 @@ Inputs:
   output/boundary_layers/*.geojson                      (scripts 01, 05)
   data-pipeline/config/exemplar_overrides.yaml          (optional)
 
-Output: each boundary GeoJSON gets five new properties per feature:
+Output: each boundary GeoJSON gets these new properties per feature:
   exemplar_loss_acres            float | null
   exemplar_loss_size_category    "tree" | "grove" | null
   exemplar_loss_centroid_lon     float | null    (WGS84)
   exemplar_loss_centroid_lat     float | null
   exemplar_loss_svg_path         string | null   (100x60 viewBox path)
+  exemplar_loss_change_end       int | null      (survey year by which the loss
+                                                  had happened; only when the
+                                                  losses file has change_end)
 
 Usage:
   python3 scripts/08_compute_boundary_exemplar_losses.py
+
+  # Run against another output tree (e.g. one period of the 2025-survey
+  # pipeline). Pins/blocklist are specific to the default 2015–2020 output,
+  # so pass --no-overrides for other trees.
+  python3 scripts/08_compute_boundary_exemplar_losses.py \
+      --output-dir data-pipeline/output_2025/2020_2025 \
+      --centerlines data-pipeline/output/streets/street_centerlines.geojson \
+      --no-overrides
 """
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -221,6 +233,9 @@ def compute_exemplars_for_layer(
     bdf["exemplar_loss_centroid_lat"] = None
     bdf["exemplar_loss_svg_path"] = None
     bdf["exemplar_loss_nearest_street"] = None
+    has_change_end = "change_end" in losses_4326.columns
+    if has_change_end:
+        bdf["exemplar_loss_change_end"] = None
 
     # Reproject boundaries to WORK_CRS for spatial join
     bdf_2272 = bdf.to_crs(WORK_CRS)
@@ -295,6 +310,8 @@ def compute_exemplars_for_layer(
         bdf.at[b_pos, "exemplar_loss_centroid_lon"] = float(loss_4326["centroid_lon"])
         bdf.at[b_pos, "exemplar_loss_centroid_lat"] = float(loss_4326["centroid_lat"])
         bdf.at[b_pos, "exemplar_loss_svg_path"] = svg_path
+        if has_change_end:
+            bdf.at[b_pos, "exemplar_loss_change_end"] = int(loss_4326["change_end"])
         nearest_street = nearest_street_by_loss.get(chosen_idx)
         if nearest_street:
             bdf.at[b_pos, "exemplar_loss_nearest_street"] = str(nearest_street)
@@ -307,6 +324,8 @@ def compute_exemplars_for_layer(
     bdf["exemplar_loss_acres"] = pd.to_numeric(bdf["exemplar_loss_acres"], errors="coerce")
     bdf["exemplar_loss_centroid_lon"] = pd.to_numeric(bdf["exemplar_loss_centroid_lon"], errors="coerce")
     bdf["exemplar_loss_centroid_lat"] = pd.to_numeric(bdf["exemplar_loss_centroid_lat"], errors="coerce")
+    if has_change_end:
+        bdf["exemplar_loss_change_end"] = pd.to_numeric(bdf["exemplar_loss_change_end"], errors="coerce")
 
     print(f"    {n_with_exemplar}/{len(bdf)} boundaries got an exemplar"
           f" ({n_pinned} pinned, {n_pin_failed} pin-failed → auto)")
@@ -314,7 +333,31 @@ def compute_exemplars_for_layer(
     return n_with_exemplar
 
 
+def parse_args() -> None:
+    """Optionally retarget the module-level paths at another output tree."""
+    global BOUNDARY_DIR, LOSSES_PATH, STREETS_PATH, CENTERLINES_PATH, OVERRIDES_PATH
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--output-dir", type=Path,
+                    help="Output tree containing boundary_layers/, canopy_change/, streets/")
+    ap.add_argument("--centerlines", type=Path,
+                    help="street_centerlines.geojson (default: <output-dir>/streets/)")
+    ap.add_argument("--no-overrides", action="store_true",
+                    help="Ignore config/exemplar_overrides.yaml")
+    args = ap.parse_args()
+    if args.output_dir:
+        out = args.output_dir.resolve()
+        BOUNDARY_DIR = out / "boundary_layers"
+        LOSSES_PATH = out / "canopy_change" / "mature_tree_losses.geojson"
+        STREETS_PATH = out / "streets" / "street_stats.geojson"
+        CENTERLINES_PATH = out / "streets" / "street_centerlines.geojson"
+    if args.centerlines:
+        CENTERLINES_PATH = args.centerlines.resolve()
+    if args.no_overrides:
+        OVERRIDES_PATH = Path("/nonexistent/exemplar_overrides.yaml")
+
+
 def main() -> None:
+    parse_args()
     t0 = time.time()
     print(f"Boundary dir: {BOUNDARY_DIR}")
     print(f"Losses:       {LOSSES_PATH}")
@@ -354,8 +397,8 @@ def main() -> None:
         print(f"\nComputing nearest street name for each loss …")
         cl = gpd.read_file(CENTERLINES_PATH)
         # Centerlines store the street name in `name` (web-friendly),
-        # `FULLNAME` (City of Pittsburgh roads dataset, default pipeline),
-        # or `FULL_NAME` (PASDA roads dataset, public pipeline).
+        # `FULLNAME` (City of Pittsburgh roads dataset) or `FULL_NAME`
+        # (PASDA county roads dataset).
         name_col = next((c for c in ("name", "FULLNAME", "FULL_NAME") if c in cl.columns), None)
         if name_col is not None:
             cl_2272 = cl[[name_col, "geometry"]].rename(columns={name_col: "_street_name"}).to_crs(WORK_CRS)

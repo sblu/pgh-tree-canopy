@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { CHOROPLETH_COLORS, COVERAGE_COLORS, COLOR_METHODS } from '../config/layers'
+import { CHOROPLETH_COLORS, COVERAGE_COLORS, getColorMethods } from '../config/layers'
 
-export default function LegendPanel({ colorBreaks, activeMethodId, isCoverage, inline = false }) {
-  const method = COLOR_METHODS.find(m => m.id === activeMethodId)
+export default function LegendPanel({ colorBreaks, activeMethodId, period, isCoverage, inline = false }) {
+  const method = getColorMethods(period).find(m => m.id === activeMethodId)
 
   const steps = useMemo(() => {
     if (!colorBreaks.length) return []
@@ -15,7 +15,7 @@ export default function LegendPanel({ colorBreaks, activeMethodId, isCoverage, i
     colorBreaks.forEach((b, i) => {
       const next = colorBreaks[i + 1]
       const color = colors[i + 1] ?? colors[colors.length - 1]
-      result.push({ color, label: next ? `${fmt(b)} to ${fmt(next)}%` : `> ${fmt(b)}%` })
+      result.push({ color, label: next != null ? `${fmt(b)} to ${fmt(next)}%` : `> ${fmt(b)}%` })
     })
     return result
   }, [colorBreaks, isCoverage])
@@ -25,6 +25,7 @@ export default function LegendPanel({ colorBreaks, activeMethodId, isCoverage, i
   return (
     <div className={`legend-panel${inline ? ' legend-panel--inline' : ''}`}>
       <div className="legend-title">{method?.label ?? 'Legend'}</div>
+      {!isCoverage && <div className="legend-subtitle">Net change {period.label}</div>}
       {steps.map((s, i) => (
         <div key={i} className="legend-row">
           <div className="legend-swatch" style={{ background: s.color }} />

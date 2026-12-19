@@ -38,7 +38,7 @@ export default function HelpModal({ onClose }) {
 
         <div className="help-body">
           <p className="help-intro">
-            This map shows <strong>tree canopy change across Pittsburgh from 2015 to 2020</strong> —
+            This map shows <strong>tree canopy change across Pittsburgh between the 2015, 2020 and 2025 surveys</strong> —
             where canopy was gained, where it was lost, and by how much.
             Data is from <a href="https://www.treepittsburgh.org" target="_blank" rel="noopener noreferrer">Tree Pittsburgh</a>,
             analyzed by neighborhood, district, park, and street.
@@ -48,8 +48,15 @@ export default function HelpModal({ onClose }) {
           <ul className="help-list">
             <li><strong>Click any shaded zone</strong> to see its canopy stats in the sidebar.</li>
             <li><strong>View By</strong> switches between neighborhoods, city council districts, county districts, parks, municipalities, and streets.</li>
-            <li><strong>Color By</strong> changes the metric — compare 2020 coverage, net change as a share of land area, or net change relative to 2015 canopy.</li>
-            <li><strong>Losses / Gains overlays</strong> show individual tree polygons on the map. Zoom in to explore them.</li>
+            <li><strong>Time Period</strong> picks which two surveys to compare: 2020–2025, 2015–2020, or the full decade 2015–2025.</li>
+            <li><strong>Color By</strong> changes the metric — compare canopy coverage at the end of the period, net change as a share of land area, or net change relative to canopy at the start.</li>
+            <li><strong>Losses / Gains overlays</strong> show individual tree polygons on the map. Zoom in to explore them. Lighter shades changed between 2015 and 2020; darker shades changed between 2020 and 2025 (the Full Canopy Layer uses the same rule, with gains in blue).</li>
+          </ul>
+
+          <div className="help-section-heading">About the 2025 Data</div>
+          <ul className="help-list">
+            <li>The 2025 canopy was mapped by a <strong>different vendor and method</strong> (Davey Resource Group, AI classification of 2025 aerial imagery; 95% overall accuracy) than the 2015 and 2020 surveys. Some of the measured change to 2025 reflects that difference rather than trees gained or lost, so treat small changes with caution.</li>
+            <li>Individual tree losses and gains ignore changes narrower than about 7 feet, which are mostly crown-edge differences between surveys.</li>
           </ul>
 
           <div className="help-section-heading">Google Street View</div>

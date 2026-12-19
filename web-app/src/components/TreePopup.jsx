@@ -42,6 +42,12 @@ export default function TreePopup({ feature, isGain, streetCenterlines, hoverMod
           <span className="tree-popup-label">Type</span>
           <span>{sizeCategory}</span>
         </div>
+        {p.change_start != null && p.change_end != null && (
+          <div className="tree-popup-row">
+            <span className="tree-popup-label">{isGain ? 'Gained' : 'Lost'}</span>
+            <span>{p.change_start}–{p.change_end}</span>
+          </div>
+        )}
         {acres != null && (
           <div className="tree-popup-row">
             <span className="tree-popup-label">Area</span>
