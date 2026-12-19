@@ -18,6 +18,9 @@
   --border-subtle:   rgba(155,252,150,0.07);
   --border-active:   rgba(155,252,150,0.35);
   --border-top-bar:  rgba(155,252,150,0.08);
+  /* Startup/help dialog: a deep forest green, so it reads as a dialog on top
+     of the app rather than as another near-black side panel */
+  --surface-dialog:  #18271d;
 
   /* Layout */
   --top-bar-h:       48px;
@@ -962,8 +965,8 @@ html, body, #root {
   padding: 16px;
 }
 .help-modal {
-  background: var(--surface-container, #181a17);
-  border: 1px solid var(--border);
+  background: var(--surface-dialog);
+  border: 1px solid var(--border-active);
   border-radius: 18px;
   width: 100%;
   max-width: 480px;
@@ -982,7 +985,7 @@ html, body, #root {
   justify-content: space-between;
   padding: 18px 20px 0;
   flex: 0 0 auto;
-  background: var(--surface-container, #181a17);
+  background: var(--surface-dialog);
   border-radius: 18px 18px 0 0;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border-subtle);
@@ -995,17 +998,44 @@ html, body, #root {
   margin: 0;
 }
 .help-close {
-  background: none;
   border: none;
-  color: var(--muted);
-  font-size: 18px;
+  color: var(--text);
+  background: rgba(255,255,255,0.08);
+  font-size: 16px;
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   line-height: 1;
-  transition: color 0.15s;
+  flex: 0 0 auto;
+  transition: background 0.15s;
 }
-.help-close:hover { color: var(--text); }
+.help-close:hover { background: rgba(255,255,255,0.16); }
+.help-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-dialog);
+}
+.help-explore {
+  background: var(--primary);
+  color: #0d0f0c;
+  border: none;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-family: Manrope, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s;
+}
+.help-explore:hover { filter: brightness(1.08); }
 .help-body { padding: 14px 20px 18px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .help-intro {
   font-size: 13px;
@@ -1300,6 +1330,15 @@ html, body, #root {
 .tree-popup-hint--btn:hover { color: var(--primary-dim); }
 .tree-popup-no-coords { margin-top: 8px; color: var(--inactive); font-style: italic; font-size: 11px; }
 .tree-popup-disable-reason { margin-top: 4px; color: var(--inactive); font-size: 10px; text-align: center; }
+
+/* Popups sit above the map's own controls (attribution, zoom, scale), which
+   would otherwise cover part of an open popup and intercept taps on it */
+.maplibregl-popup { z-index: 3; }
+
+/* Clicked popups can be dragged to pan the map (see PopupDragPan) */
+.popup-with-close .maplibregl-popup-content { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.popup-with-close .maplibregl-popup-content.popup-dragging,
+.popup-with-close .maplibregl-popup-content.popup-dragging * { cursor: grabbing !important; }
 
 /* ─── Popup close button (inside border, subtle on dark popup, large tap target) ─── */
 .popup-hover .maplibregl-popup-close-button,

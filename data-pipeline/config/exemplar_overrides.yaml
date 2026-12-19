@@ -68,6 +68,24 @@ pin:
       centroid_lat: 40.4239
       centroid_lon: -79.9025
 
+# ─── pins for other survey periods ─────────────────────────────────
+# Loss polygons differ between periods, so `pin` and `blocklist` in this
+# file apply to the 2015–2020 comparison only. Pins for the other
+# periods go here, keyed by period id (2020_2025, 2015_2025; 2015_2020
+# is accepted too), then by layer and boundary name as above.
+
+pin_by_period:
+  "2020_2025":
+    neighborhoods:
+      "Stanton Heights":        # loss on Stanton Ct W
+        centroid_lat: 40.481992
+        centroid_lon: -79.935420
+  "2015_2025":
+    neighborhoods:
+      "Stanton Heights":        # same spot as above
+        centroid_lat: 40.481884
+        centroid_lon: -79.935485
+
 # ─── blocklisted losses ────────────────────────────────────────────
 # A flat list of {centroid_lat, centroid_lon} entries. The optional
 # `note` field is for human reference and is ignored by the pipeline.

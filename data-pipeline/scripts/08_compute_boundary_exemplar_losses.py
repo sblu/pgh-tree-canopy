@@ -99,13 +99,30 @@ def format_street_name(raw: str) -> str:
 
 def load_overrides() -> dict:
     if not OVERRIDES_PATH.exists():
-        return {"pin": {}, "blocklist": []}
+        return {"pin": {}, "blocklist": [], "pin_by_period": {}}
     with OVERRIDES_PATH.open() as f:
         data = yaml.safe_load(f) or {}
     return {
         "pin": data.get("pin") or {},
         "blocklist": data.get("blocklist") or [],
+        "pin_by_period": data.get("pin_by_period") or {},
     }
+
+
+def overrides_for_period(overrides: dict, period) -> dict:
+    """Pins/blocklist that apply to one survey period.
+
+    Loss polygons differ between periods, so a pinned coordinate only means
+    something for the period it was picked in. `pin` and `blocklist` belong to
+    2015–2020 (the only period that existed when they were written; also used
+    for output without period columns). Other periods take their pins from
+    `pin_by_period.<period>`, which can also add to 2015–2020.
+    """
+    base = period in (None, "2015_2020")
+    pins = {layer: dict(v) for layer, v in (overrides["pin"] if base else {}).items()}
+    for layer, v in (overrides["pin_by_period"].get(period) or {}).items():
+        pins.setdefault(layer, {}).update(v or {})
+    return {"pin": pins, "blocklist": overrides["blocklist"] if base else []}
 
 
 def build_loss_index_for_snap(losses_4326: gpd.GeoDataFrame):
@@ -370,9 +387,6 @@ def main() -> None:
         print(f"ERROR: boundary_layers dir not found — run script 01 first", file=sys.stderr)
         sys.exit(1)
 
-    overrides = load_overrides()
-    pin_count = sum(len(v) for v in overrides["pin"].values())
-    print(f"\nLoaded overrides: {pin_count} pin(s), {len(overrides['blocklist'])} blocklist entries")
 
     print(f"\nLoading mature_tree_losses.geojson …")
     losses_4326 = gpd.read_file(LOSSES_PATH)
@@ -381,6 +395,16 @@ def main() -> None:
     if "in_street_buffer" not in losses_4326.columns:
         print("ERROR: losses missing 'in_street_buffer' field — run script 06 first", file=sys.stderr)
         sys.exit(1)
+
+    # Which survey period these losses belong to (2025-survey outputs carry
+    # start_year/end_year; the original geodatabase output does not).
+    period = None
+    if {"start_year", "end_year"} <= set(losses_4326.columns) and len(losses_4326):
+        period = f"{int(losses_4326['start_year'].iloc[0])}_{int(losses_4326['end_year'].iloc[0])}"
+    overrides = overrides_for_period(load_overrides(), period)
+    pin_count = sum(len(v) for v in overrides["pin"].values())
+    print(f"  Period: {period or '2015–2020 (geodatabase)'} — "
+          f"{pin_count} pin(s), {len(overrides['blocklist'])} blocklist entries apply")
 
     losses_4326 = losses_4326[losses_4326["in_street_buffer"] == 1].copy()
     print(f"  {len(losses_4326)} in-buffer loss feature(s) (filter: in_street_buffer == 1)")

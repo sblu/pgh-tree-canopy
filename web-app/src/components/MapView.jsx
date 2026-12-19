@@ -29,6 +29,7 @@ import {
 } from '../config/layers'
 import { buildColorExpression } from '../hooks/useLayerData'
 import InfoPanel from './InfoPanel'
+import PopupDragPan from './PopupDragPan'
 
 // Register the pmtiles:// protocol with MapLibre once at module load.
 try {
@@ -52,6 +53,8 @@ function computeCentroid(geometry) {
 const BASE_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
 const DEFAULT_CENTER = { longitude: DEFAULT_VIEW.lng, latitude: DEFAULT_VIEW.lat, zoom: DEFAULT_VIEW.zoom }
+
+const FIT_DURATION_MS = 800
 
 const TREE_LAYER_IDS = ['tree-losses-grove', 'tree-losses-tree', 'tree-gains-grove', 'tree-gains-tree']
 
@@ -173,6 +176,7 @@ export default function MapView({
   // A shared link already carries the viewport to show, so its selection is
   // treated as fitted and the map stays where the link put it.
   const fittedRef = useRef(skipInitialFit ? 'initial' : null)
+  const fitTargetRef = useRef(null)   // { center, zoom, at } of the fit in flight
   useEffect(() => {
     if (!selectedFeatureName) { fittedRef.current = null; return }
     if (!layerData || !mapRef.current) return
@@ -196,11 +200,12 @@ export default function MapView({
     const bottomPad = isMobile && sheetState !== 'peek'
       ? Math.round(window.innerHeight * (sheetState === 'full' ? 0.85 : 0.55))
       : 60
-    map.fitBounds(bounds, {
-      padding: { top: 60, left: 60, right: 60, bottom: bottomPad },
-      maxZoom: 15,
-      duration: 800,
-    })
+    const fit = { padding: { top: 60, left: 60, right: 60, bottom: bottomPad }, maxZoom: 15 }
+    // Remember where this fit will end, so the popup that opens with it can
+    // adjust the destination instead of panning a second time afterwards.
+    const cam = map.cameraForBounds(bounds, fit)
+    fitTargetRef.current = cam ? { center: cam.center, zoom: cam.zoom, at: performance.now() } : null
+    map.fitBounds(bounds, { ...fit, duration: FIT_DURATION_MS })
   }, [selectedFeatureName, layerData, activeLayerConfig, isMobile, sheetState])
 
   // Show info popup when a feature is selected via search (not via map click).
@@ -347,6 +352,20 @@ export default function MapView({
     }
   }, [onFeatureClick])
 
+  // Tell App where the map is (for the URL hash / share links)
+  const reportViewport = useCallback(map => {
+    if (onZoom) onZoom(map.getZoom())
+    if (onMapMove) {
+      const center = map.getCenter()
+      onMapMove({ lat: center.lat, lng: center.lng })
+    }
+  }, [onZoom, onMapMove])
+  const popupDraggingRef = useRef(false)
+  const handlePopupDragEnd = useCallback(() => {
+    const map = mapRef.current?.getMap()
+    if (map) reportViewport(map)
+  }, [reportViewport])
+
   const handleMapError = useCallback(e => {
     console.error('[MapView] Map error:', e)
   }, [])
@@ -370,11 +389,9 @@ export default function MapView({
       onLoad={() => setMapLoaded(true)}
       onError={handleMapError}
       onMoveEnd={e => {
-        if (onZoom) onZoom(e.target.getZoom())
-        if (onMapMove) {
-          const center = e.target.getCenter()
-          onMapMove({ lat: center.lat, lng: center.lng })
-        }
+        // While a popup is being dragged the map moves on every pointer event;
+        // the viewport is reported once, when the drag ends.
+        if (!popupDraggingRef.current) reportViewport(e.target)
       }}
       cursor={hoveredFeature || hoveredTree ? 'pointer' : 'grab'}
     >
@@ -745,6 +762,15 @@ export default function MapView({
           className="popup-with-close"
           onClose={() => setClickedBoundary(null)}
         >
+          <PopupDragPan
+            mapRef={mapRef}
+            revealKey={clickedBoundary.feature?.properties?.name}
+            anchor={clickedBoundary.lngLat}
+            fitTargetRef={fitTargetRef}
+            fitDuration={FIT_DURATION_MS}
+            draggingRef={popupDraggingRef}
+            onDragEnd={handlePopupDragEnd}
+          >
           <InfoPanel
             feature={clickedBoundary.feature}
             method={activeMethodId}
@@ -781,6 +807,7 @@ export default function MapView({
               })
             }}
           />
+          </PopupDragPan>
         </Popup>
       )}
 
@@ -819,14 +846,21 @@ export default function MapView({
           className="popup-with-close"
           onClose={() => setClickedTree(null)}
         >
-          <TreePopup
-            feature={clickedTree.feature}
-            isGain={clickedTree.isGain}
-            streetCenterlines={streetCenterlines}
-            streetViewLoading={svLoading}
-            streetViewDisabled={svDisabled}
-            disableReason={svDisableReason}
-          />
+          <PopupDragPan
+            mapRef={mapRef}
+            revealKey={`${clickedTree.lngLat.lng},${clickedTree.lngLat.lat}`}
+            draggingRef={popupDraggingRef}
+            onDragEnd={handlePopupDragEnd}
+          >
+            <TreePopup
+              feature={clickedTree.feature}
+              isGain={clickedTree.isGain}
+              streetCenterlines={streetCenterlines}
+              streetViewLoading={svLoading}
+              streetViewDisabled={svDisabled}
+              disableReason={svDisableReason}
+            />
+          </PopupDragPan>
         </Popup>
       )}
     </Map>

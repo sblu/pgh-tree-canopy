@@ -340,6 +340,22 @@ blocklist:
     note: "no Street View coverage pre-2018"
 ```
 
+Loss polygons differ between survey periods, so `pin` and `blocklist`
+apply to the 2015–2020 comparison only. Pins for the other periods go
+under `pin_by_period`, keyed by period id:
+
+```yaml
+pin_by_period:
+  "2020_2025":
+    neighborhoods:
+      "Stanton Heights":
+        centroid_lat: 40.481992
+        centroid_lon: -79.935420
+```
+
+Script 08 works out the period from the losses file it is pointed at
+(`--output-dir data-pipeline/output_2025/<period>`).
+
 Workflow when you discover a poor exemplar in production:
 
 1. Open the map, click the boundary, click the CTA shape — confirm the

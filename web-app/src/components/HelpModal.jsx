@@ -80,14 +80,6 @@ export default function HelpModal({ onClose }) {
           </div>
 
           <div className="help-footer">
-            <label className="help-startup-check">
-              <input
-                type="checkbox"
-                checked={showAtStartup}
-                onChange={handleStartupChange}
-              />
-              Show at startup
-            </label>
             <div className="legend-attribution">
               Canopy data: <a href="https://www.treepittsburgh.org" target="_blank" rel="noopener noreferrer">Tree Pittsburgh</a>
               &nbsp;·&nbsp;
@@ -98,6 +90,21 @@ export default function HelpModal({ onClose }) {
               Build: {__BUILD_TAG__}
             </div>
           </div>
+        </div>
+
+        {/* Always visible below the scrolling text: the way past this dialog */}
+        <div className="help-actions">
+          <label className="help-startup-check">
+            <input
+              type="checkbox"
+              checked={showAtStartup}
+              onChange={handleStartupChange}
+            />
+            Show at startup
+          </label>
+          <button className="help-explore" onClick={onClose}>
+            Explore the map <span aria-hidden="true">→</span>
+          </button>
         </div>
 
       </div>

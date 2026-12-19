@@ -24,8 +24,7 @@ python3 data-pipeline/survey2025/03_full_canopy_change.py     # ~1-2 h
 for p in 2015_2020 2020_2025 2015_2025; do
   python3 data-pipeline/scripts/08_compute_boundary_exemplar_losses.py \
       --output-dir data-pipeline/output_2025/$p \
-      --centerlines data-pipeline/output/streets/street_centerlines.geojson \
-      --no-overrides
+      --centerlines data-pipeline/output/streets/street_centerlines.geojson
 done
 bash data-pipeline/survey2025/link_web_data.sh                # web-app symlinks
 ```
