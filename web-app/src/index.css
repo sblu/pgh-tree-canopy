@@ -1369,17 +1369,28 @@ html, body, #root {
   z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px;
 }
 .sv-modal {
+  position: relative;
   background: #fff; border-radius: 10px; max-width: 900px; width: 100%;
-  max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 40px rgba(0,0,0,0.4);
+  /* Never taller than the visible viewport (dvh excludes mobile browser bars).
+     Only .sv-modal-scroll scrolls, so the title, ✕ and footer stay reachable. */
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.4);
 }
-.sv-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+.sv-modal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sv-modal-header {
+  position: sticky; top: 0; z-index: 1; background: #fff;
+  display: flex; align-items: center; min-height: 48px; padding: 10px 56px 10px 16px;
+}
 .sv-modal-address { padding: 0 16px 12px; font-size: 12px; color: #475569; border-bottom: 1px solid #e2e8f0; }
 .sv-modal-title { font-weight: 700; font-size: 14px; }
 .sv-modal-title.loss { color: #dc2626; }
 .sv-modal-title.gain { color: #16a34a; }
 .sv-modal-close {
+  position: absolute; top: 8px; right: 12px; z-index: 2;
   background: #e2e8f0; border: 1px solid #94a3b8; border-radius: 50%;
-  width: 28px; height: 28px; font-size: 18px; font-weight: 700; color: #0f172a;
+  width: 32px; height: 32px; font-size: 20px; font-weight: 700; color: #0f172a;
   cursor: pointer; padding: 0; line-height: 1;
   display: flex; align-items: center; justify-content: center;
 }
@@ -1396,7 +1407,7 @@ html, body, #root {
 .sv-modal-qr { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid #e2e8f0; }
 .sv-modal-qr-label { font-size: 11px; color: #64748b; }
 .sv-modal-footer {
-  padding: 12px 16px; border-top: 1px solid #e2e8f0;
+  flex: none; padding: 12px 16px; border-top: 1px solid #e2e8f0;
   text-align: center; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
 }
 .sv-modal-link { display: inline-block; padding: 8px 20px; background: #1e40af; color: #fff; border-radius: 5px; text-decoration: none; font-weight: 600; font-size: 12px; }
@@ -1405,6 +1416,14 @@ html, body, #root {
 .sv-modal-screenshot-btn:disabled { opacity: 0.6; cursor: wait; }
 
 @media (max-width: 767px) {
-  .sv-modal-images { flex-direction: column; }
-  .sv-modal-image-wrapper { min-width: 100% !important; }
+  .sv-modal-backdrop { padding: 10px; }
+  .sv-modal { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+  .sv-modal-images { flex-direction: column; padding: 12px; }
+  /* Stacked images need a definite size: `flex: 1` would collapse them here */
+  .sv-modal-image-wrapper { flex: none; min-width: 100% !important; }
+  /* A QR code is for opening the view on a phone; on the phone itself the
+     "Open in Google Street View" button does that, so save the space. */
+  .sv-modal-qr { display: none; }
+  .sv-modal-footer { padding: 8px 10px; gap: 8px; }
+  .sv-modal-link { padding: 8px 12px; }
 }

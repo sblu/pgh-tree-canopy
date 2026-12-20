@@ -420,9 +420,8 @@ def main() -> None:
     if CENTERLINES_PATH.exists():
         print(f"\nComputing nearest street name for each loss …")
         cl = gpd.read_file(CENTERLINES_PATH)
-        # Centerlines store the street name in `name` (web-friendly),
-        # `FULLNAME` (City of Pittsburgh roads dataset) or `FULL_NAME`
-        # (PASDA county roads dataset).
+        # Centerlines store the street name in `name` (web-friendly) or in
+        # `FULLNAME` / `FULL_NAME` (county street centerlines).
         name_col = next((c for c in ("name", "FULLNAME", "FULL_NAME") if c in cl.columns), None)
         if name_col is not None:
             cl_2272 = cl[[name_col, "geometry"]].rename(columns={name_col: "_street_name"}).to_crs(WORK_CRS)

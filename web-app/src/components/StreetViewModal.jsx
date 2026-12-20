@@ -62,13 +62,17 @@ export default function StreetViewModal({ panoData, isGain, feature, onClose, on
   return createPortal(
     <div className="sv-modal-backdrop" onClick={onClose}>
       <div className="sv-modal" onClick={e => e.stopPropagation()}>
-        {/* Capture region: header + address + images (not footer buttons) */}
+        {/* Outside the scrolling area, so it can never scroll out of reach */}
+        <button className="sv-modal-close" onClick={onClose} aria-label="Close">&times;</button>
+
+        {/* Only this part scrolls; the title, ✕ and footer buttons stay put */}
+        <div className="sv-modal-scroll">
+        {/* Capture region: header + address + images (not ✕ or footer buttons) */}
         <div ref={captureRef}>
           <div className="sv-modal-header">
             <span className={`sv-modal-title ${isGain ? 'gain' : 'loss'}`}>
               {headerText}
             </span>
-            <button className="sv-modal-close sv-modal-hide-capture" onClick={onClose}>&times;</button>
           </div>
 
           {panoData.address && (
@@ -133,6 +137,7 @@ export default function StreetViewModal({ panoData, isGain, feature, onClose, on
             <QRCodeSVG value={panoData.streetViewUrl} size={64} />
             <span className="sv-modal-qr-label">Scan to open in Google Street View</span>
           </div>
+        </div>
         </div>
 
         <div className="sv-modal-footer">

@@ -49,10 +49,8 @@ The source GIS data is as follows
     * TreeCanopy\_2020\_AlleghenyCounty  
     * TreeCanopyChange\_2015\_2020\_AlleghenyCounty  
     * TreeCanopyGains  
-* Directory: source-gis-data/PittsburghRoads/p20/context.gdb  
-  * This contains shapes for each street in the city of Pittsburgh.
 * Directory: public-gis-data/streets  
-  * Allegheny County street centerlines (public PASDA download). This is what the street buffer is built from, so streets cover the whole county.
+  * Allegheny County street centerlines (AlleghenyCounty\_StreetCenterlines20260316, a public PASDA download). This contains shapes for each street in the county and is what the street buffer is built from.
 * Directory: source-gis-data/2025Survey/TreePittsburghTKCAnalysis.gdb  
   * The 2025 tree canopy survey, produced by Davey Resource Group for Tree Pittsburgh from 2025 aerial imagery. It was mapped with a different method (AI land cover classification, 95.4% overall accuracy) than the 2015 and 2020 surveys.  
   * Used by this project:  

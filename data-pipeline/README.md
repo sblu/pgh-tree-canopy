@@ -45,10 +45,11 @@ pip install -r requirements.txt
 
 ## Source Data
 
-Place the source GDB files at:
+Place the source data at:
 ```
 source-gis-data/TreeCanopyChange_2015_2020_AlleghenyCounty.gdb
-source-gis-data/PittsburghRoads/p20/context.gdb
+source-gis-data/2025Survey/TreePittsburghTKCAnalysis.gdb
+public-gis-data/streets/AlleghenyCounty_StreetCenterlines20260316.shp
 ```
 
 These files are not committed to the repository due to size. Contact the
