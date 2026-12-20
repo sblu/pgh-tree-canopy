@@ -75,7 +75,7 @@ SVG_PADDING = 6
 # ~22 m at PA latitudes (1° lat ≈ 111 km, 1° lon ≈ 84 km)
 SNAP_TOLERANCE_DEG = 0.0002
 
-# Pittsburgh roads dataset stores names in ALL CAPS ("10TH AVE", "BYP",
+# The county street centerlines store names in ALL CAPS ("10TH AVE", "BYP",
 # "ALY"). The CTA caption sits inside mixed-case prose so title-case it for
 # readability while keeping ordinal suffixes lowercase.
 _ORDINAL_SUFFIXES = {"ST", "ND", "RD", "TH"}

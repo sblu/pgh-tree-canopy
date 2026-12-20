@@ -408,7 +408,7 @@ behaving as expected.
 | Stage | CRS | Why |
 |-------|-----|-----|
 | Source canopy data | EPSG:2272 (PA South, US survey feet) | Original survey CRS |
-| Source roads | EPSG:4269 (NAD83 geographic) | City of Pittsburgh roads dataset |
+| Source roads | EPSG:2272 | Allegheny County street centerlines; buffered without reprojection |
 | Intermediate | EPSG:2272 | Preserved for accurate area/distance calculations |
 | Web output | EPSG:4326 (WGS84) | Required by GeoJSON spec and MapLibre GL JS |
 
